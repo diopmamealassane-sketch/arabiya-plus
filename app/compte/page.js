@@ -4,7 +4,6 @@ import {
   AlertTriangle, ArrowLeft, ArrowRight, ChevronDown, ChevronRight, UserRound,
 } from "lucide-react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { stripePortalUrl } from "@/lib/stripePortal";
 import { LogoutButton, PasswordForm, ProfileForm } from "./CompteForms";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +13,7 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ComptePage() {
+export default async function ComptePage({ searchParams }) {
   const supabase = createServerSupabaseClient();
   const {
     data: { user },
@@ -45,7 +44,7 @@ export default async function ComptePage() {
   const pastDue = subscription?.status === "past_due";
   // Un ancien abonné garde l'accès à ses factures.
   const hasStripeAccount = isPremium || pastDue || !!subscription?.stripe_customer_id;
-  const portalUrl = stripePortalUrl(user.email);
+  const portalError = searchParams?.abonnement === "indisponible";
   const displayName = stats?.display_name || user.user_metadata?.display_name || "";
 
   return (
@@ -63,17 +62,22 @@ export default async function ComptePage() {
       </div>
 
       <div className="max-w-2xl mx-auto px-5 -mt-5 relative z-10 grid gap-4">
+        {portalError && (
+          <p role="alert" className="bg-white border border-red-300 rounded-2xl p-4 shadow-md text-red-600 font-bold">
+            Votre espace abonnement n'a pas pu s'ouvrir.{" "}
+            <Link href="/contact" className="underline">
+              Écrivez-nous
+            </Link>{" "}
+            : nous modifierons ou résilierons votre abonnement pour vous.
+          </p>
+        )}
+
         {pastDue && (
-          <a
-            href={portalUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-white border border-red-300 rounded-2xl p-4 shadow-md flex items-center gap-3 text-red-600 font-bold"
-          >
+          <PortalForm className="bg-white border border-red-300 rounded-2xl p-4 shadow-md flex items-center gap-3 text-red-600 font-bold">
             <AlertTriangle size={20} className="shrink-0" />
             <span className="flex-1">Votre dernier paiement a échoué. Mettre ma carte à jour</span>
             <ArrowRight size={18} className="shrink-0" />
-          </a>
+          </PortalForm>
         )}
 
         <section className="bg-white border border-gold/30 rounded-2xl p-5 shadow-md">
@@ -123,9 +127,9 @@ export default async function ComptePage() {
           {/* Discret, mais toujours visible et avec le mot « résilier » :
               c'est exigé par l'article L215-1-1 du Code de la consommation. */}
           {hasStripeAccount && (
-            <Row href={portalUrl} external>
-              Gérer ou résilier mon abonnement
-            </Row>
+            <PortalForm className="py-3 flex items-center justify-between">
+              Gérer ou résilier mon abonnement <ChevronRight size={16} className="shrink-0" />
+            </PortalForm>
           )}
         </nav>
       </div>
@@ -154,20 +158,21 @@ function Panel({ title, children }) {
   );
 }
 
-function Row({ href, external, children }) {
-  const className = "py-3 flex items-center justify-between";
-  const content = (
-    <>
+function Row({ href, children }) {
+  return (
+    <Link href={href} className="py-3 flex items-center justify-between">
       {children} <ChevronRight size={16} className="shrink-0" />
-    </>
-  );
-  return external ? (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-      {content}
-    </a>
-  ) : (
-    <Link href={href} className={className}>
-      {content}
     </Link>
+  );
+}
+
+// Un formulaire plutôt qu'un lien : l'accès à Stripe est créé au moment du clic.
+function PortalForm({ className, children }) {
+  return (
+    <form action="/api/portail-abonnement" method="post">
+      <button type="submit" className={`w-full text-left ${className}`}>
+        {children}
+      </button>
+    </form>
   );
 }
