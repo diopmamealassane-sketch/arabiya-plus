@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Flame, Star, ArrowRight, Brain, Trophy } from "lucide-react";
+import { Flame, Star, ArrowRight, Brain, Trophy, UserRound, AlertTriangle } from "lucide-react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import LearningPath from "@/components/LearningPath";
-import ManageSubscriptionButton from "@/components/ManageSubscriptionButton";
 
 export const dynamic = "force-dynamic";
 
@@ -44,11 +43,9 @@ export default async function DashboardPage() {
   );
   const isPremium = subscription?.status === "active";
 
-  // Le bouton "Gérer mon abonnement" s'affiche pour tout abonné Stripe
-  // (actif, en essai ou en défaut de paiement) — un abonné "past_due"
-  // doit justement pouvoir changer sa carte bancaire.
-  const hasStripeSubscription =
-    !!subscription?.status && subscription.status !== "canceled";
+  // L'abonnement se gère sur /compte. Ici, on signale seulement un paiement
+  // refusé, pour que l'abonné puisse mettre sa carte à jour.
+  const pastDue = subscription?.status === "past_due";
 
   // Group units by cycle, preserving the cycle order already applied by the query
   const unitsByCycle = [];
@@ -97,13 +94,22 @@ export default async function DashboardPage() {
               className="h-24 w-auto object-contain"
             />
           </Link>
-          <Link
-            href="/leaderboard"
-            aria-label="Classement"
-            className="bg-white/15 backdrop-blur rounded-full w-10 h-10 flex items-center justify-center shrink-0"
-          >
-            <Trophy size={18} />
-          </Link>
+          <div className="flex gap-2.5">
+            <Link
+              href="/leaderboard"
+              aria-label="Classement"
+              className="bg-white/15 backdrop-blur rounded-full w-10 h-10 flex items-center justify-center shrink-0"
+            >
+              <Trophy size={18} />
+            </Link>
+            <Link
+              href="/compte"
+              aria-label="Mon compte"
+              className="bg-white/15 backdrop-blur rounded-full w-10 h-10 flex items-center justify-center shrink-0"
+            >
+              <UserRound size={18} />
+            </Link>
+          </div>
         </div>
 
         <div className="relative z-10 mt-4 flex justify-center gap-2.5">
@@ -131,7 +137,20 @@ export default async function DashboardPage() {
       </div>
 
       <div className="max-w-2xl mx-auto px-5 -mt-5 relative z-10 pb-16">
-        {!isPremium && (
+        {pastDue && (
+          <Link
+            href="/compte"
+            className="bg-white border border-red-300 rounded-2xl p-4 mb-10 shadow-md flex items-center gap-3 text-red-600 font-bold"
+          >
+            <AlertTriangle size={20} className="shrink-0" />
+            <span className="flex-1">
+              Votre dernier paiement a échoué. Mettez à jour votre carte pour garder l'accès Premium.
+            </span>
+            <ArrowRight size={18} className="shrink-0" />
+          </Link>
+        )}
+
+        {!isPremium && !pastDue && (
           <div className="bg-white border border-gold/30 rounded-2xl p-4 mb-10 shadow-md flex items-center justify-between gap-3">
             <p className="text-base text-ink/70 font-semibold">
               5 unités gratuites débloquées. Passez Premium pour le reste du parcours.
@@ -197,14 +216,6 @@ export default async function DashboardPage() {
           <p className="text-center text-ink/50 text-base py-20">
             Aucun contenu pour le moment — exécutez le seed Supabase pour voir la leçon de démonstration.
           </p>
-        )}
-
-        {hasStripeSubscription && (
-          <ManageSubscriptionButton
-            email={user.email}
-            pastDue={subscription.status === "past_due"}
-            className="mt-10"
-          />
         )}
       </div>
     </main>
