@@ -57,14 +57,27 @@ export default function SignupClient() {
             <strong>{email}</strong>. Cliquez dessus pour activer votre compte
             et accéder directement à votre parcours.
           </p>
-          <p className="text-sm opacity-60">
+          <p className="text-sm opacity-70 mb-5">
             Vous ne le voyez pas ? Vérifiez vos{" "}
-            <strong>spams / courriers indésirables</strong> — ou{" "}
-            <Link href="/login" className="underline">
-              réessayez de vous connecter
-            </Link>{" "}
-            dans quelques minutes.
+            <strong>spams / courriers indésirables</strong>.
           </p>
+          {/* Supabase n'envoie aucun email si l'adresse a déjà un compte :
+              on propose donc une issue à tout le monde, sans révéler
+              si l'adresse est connue. */}
+          <div className="border-t border-black/10 pt-5">
+            <p className="text-base font-semibold mb-3">
+              Vous aviez déjà un compte ?
+            </p>
+            <Link
+              href="/login"
+              className="block w-full border-2 border-ink/20 font-bold py-3 rounded-xl mb-3"
+            >
+              Me connecter
+            </Link>
+            <Link href="/mot-de-passe-oublie" className="underline text-base">
+              Mot de passe oublié
+            </Link>
+          </div>
         </div>
       </main>
     );
