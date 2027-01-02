@@ -34,8 +34,8 @@ export default async function LeaderboardPage({ searchParams }) {
   // le classement n'affiche jamais que "1 participant : soi-même".
   const db = createServiceRoleClient();
 
-  // /leaderboard = semaine en cours, /leaderboard?periode=total = depuis le début
-  const isTotal = searchParams?.periode === "total";
+  // /leaderboard = depuis le début, /leaderboard?periode=semaine = semaine en cours
+  const isTotal = searchParams?.periode !== "semaine";
   const xpColumn = isTotal ? "xp_total" : "weekly_xp";
 
   let query = db
@@ -96,13 +96,9 @@ export default async function LeaderboardPage({ searchParams }) {
           </Link>
           <h1 className="text-xl font-extrabold flex items-center gap-2">
             <Trophy size={22} className="text-gold-light" />
-            Classement
+            {isTotal ? "Classement" : "Classement de la semaine"}
           </h1>
         </div>
-        <nav aria-label="Période du classement" className="flex gap-2 mb-4">
-          <Tab href="/leaderboard" active={!isTotal}>Cette semaine</Tab>
-          <Tab href="/leaderboard?periode=total" active={isTotal}>Depuis le début</Tab>
-        </nav>
         <p className="text-sm text-white/70 font-semibold">
           {isTotal ? "Tous les XP gagnés depuis l'inscription" : "Réinitialisé chaque lundi"}
           {participants >= MIN_PARTICIPANTS_SHOWN && ` — ${participants} participants`}
@@ -181,22 +177,17 @@ export default async function LeaderboardPage({ searchParams }) {
             Les coachs sont des scores fixés par Arabiya+ pour vous donner un objectif.
           </p>
         )}
+
+        <p className="text-center mt-6">
+          <Link
+            href={isTotal ? "/leaderboard?periode=semaine" : "/leaderboard"}
+            className="text-sm text-ink/70 underline"
+          >
+            {isTotal ? "Voir le classement de la semaine" : "Voir le classement général"}
+          </Link>
+        </p>
       </div>
     </main>
-  );
-}
-
-function Tab({ href, active, children }) {
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      className={`px-4 py-2 rounded-full text-sm font-bold ${
-        active ? "bg-gold text-[#241A02]" : "bg-white/15 text-white"
-      }`}
-    >
-      {children}
-    </Link>
   );
 }
 
