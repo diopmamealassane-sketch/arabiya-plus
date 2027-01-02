@@ -1,10 +1,22 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Trophy, Medal } from "lucide-react";
+import { ArrowLeft, Bot, Trophy, Medal } from "lucide-react";
 import { createServerSupabaseClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { getWeekStartDate } from "@/lib/weekUtils";
 
 export const dynamic = "force-dynamic";
+
+// Coachs virtuels : des scores à dépasser, toujours signalés comme virtuels.
+// Ils n'ont ni rang ni médaille et ne comptent pas comme participants.
+const COACHES = [
+  { name: "Coach Bronze", weekly_xp: 100 },
+  { name: "Coach Argent", weekly_xp: 300 },
+  { name: "Coach Or", weekly_xp: 600 },
+  { name: "Coach Diamant", weekly_xp: 1000 },
+];
+
+// En dessous de ce nombre, on n'affiche pas le total de participants.
+const MIN_PARTICIPANTS_SHOWN = 10;
 
 export default async function LeaderboardPage() {
   // Client "session" : sert uniquement à vérifier qui est connecté.
@@ -32,6 +44,14 @@ export default async function LeaderboardPage() {
 
   const ranked = rows ?? [];
   const myRank = ranked.findIndex((r) => r.user_id === user.id);
+  const myXp = myRank >= 0 ? ranked[myRank].weekly_xp : 0;
+  const nextCoach = COACHES.find((coach) => coach.weekly_xp >= myXp);
+
+  // À égalité, l'élève passe devant le coach.
+  const lines = [
+    ...ranked.map((row, index) => ({ ...row, index })),
+    ...COACHES.map((coach) => ({ ...coach, isCoach: true })),
+  ].sort((a, b) => b.weekly_xp - a.weekly_xp);
 
   function medalColor(index) {
     if (index === 0) return "text-gold";
@@ -53,7 +73,8 @@ export default async function LeaderboardPage() {
           </h1>
         </div>
         <p className="text-sm text-white/60 font-semibold">
-          Réinitialisé chaque lundi — {ranked.length} participant{ranked.length !== 1 ? "s" : ""} cette semaine
+          Réinitialisé chaque lundi
+          {ranked.length >= MIN_PARTICIPANTS_SHOWN && ` — ${ranked.length} participants cette semaine`}
         </p>
       </div>
 
@@ -62,43 +83,69 @@ export default async function LeaderboardPage() {
           <div className="bg-white border border-gold/30 rounded-2xl p-4 mb-4 shadow-md flex items-center justify-between">
             <p className="text-base font-semibold text-ink/70">Votre position</p>
             <p className="text-lg font-extrabold text-ink">
-              #{myRank + 1} — {ranked[myRank].weekly_xp} XP
+              #{myRank + 1} — {myXp} XP
             </p>
           </div>
         )}
 
-        {ranked.length === 0 ? (
-          <p className="text-center text-ink/50 text-base py-20">
-            Personne n'a encore gagné d'XP cette semaine. Soyez le premier !
-          </p>
-        ) : (
-          <div className="bg-white rounded-2xl shadow-md overflow-hidden divide-y divide-black/5">
-            {ranked.map((row, index) => {
-              const isMe = row.user_id === user.id;
-              const color = medalColor(index);
+        <p className="bg-white border border-gold/30 rounded-2xl p-4 mb-4 shadow-md text-base font-semibold text-ink">
+          {nextCoach
+            ? `Encore ${nextCoach.weekly_xp - myXp + 1} XP pour dépasser ${nextCoach.name} !`
+            : "Bravo, vous avez dépassé tous les coachs cette semaine !"}
+        </p>
+
+        <div className="bg-white rounded-2xl shadow-md overflow-hidden divide-y divide-black/5">
+          {lines.map((row) => {
+            if (row.isCoach) {
               return (
-                <div
-                  key={row.user_id}
-                  className={`flex items-center justify-between px-4 py-3.5 ${
-                    isMe ? "bg-gold/10" : ""
-                  }`}
-                >
+                <div key={row.name} className="flex items-center justify-between px-4 py-3.5 bg-ink/5">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 text-center font-extrabold text-ink/60">
-                      {color ? <Medal size={20} className={color} /> : index + 1}
+                    <div className="w-8 flex justify-center text-ink/60">
+                      <Bot size={20} />
                     </div>
-                    <p className={`font-bold text-base ${isMe ? "text-ink" : "text-ink/80"}`}>
-                      {row.display_name || "Utilisateur Arabiya+"}
-                      {isMe && <span className="text-xs text-gold ml-2">(vous)</span>}
+                    <p className="font-bold text-base text-ink/70">
+                      {row.name}
+                      <span className="block text-xs font-semibold">Coach virtuel</span>
                     </p>
                   </div>
-                  <p className="font-extrabold text-base text-ink">{row.weekly_xp} XP</p>
+                  <p className="font-extrabold text-base text-ink/70">{row.weekly_xp} XP</p>
                 </div>
               );
-            })}
-          </div>
-        )}
+            }
+
+            const isMe = row.user_id === user.id;
+            const color = medalColor(row.index);
+            return (
+              <div
+                key={row.user_id}
+                className={`flex items-center justify-between px-4 py-3.5 ${
+                  isMe ? "bg-gold/10" : ""
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-8 flex justify-center font-extrabold text-ink/60">
+                    {color ? <Medal size={20} className={color} /> : row.index + 1}
+                  </div>
+                  <p className={`font-bold text-base ${isMe ? "text-ink" : "text-ink/80"}`}>
+                    {displayName(row.display_name)}
+                    {isMe && <span className="text-xs text-gold ml-2">(vous)</span>}
+                  </p>
+                </div>
+                <p className="font-extrabold text-base text-ink">{row.weekly_xp} XP</p>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="text-sm text-ink/70 mt-4 text-center">
+          Les coachs sont des scores fixés par Arabiya+ pour vous donner un objectif.
+        </p>
       </div>
     </main>
   );
+}
+
+// Un pseudo sans lettre ni chiffre (« .. » par exemple) n'est pas lisible.
+function displayName(name) {
+  return /[\p{L}\p{N}]/u.test(name ?? "") ? name : "Apprenant Arabiya+";
 }
