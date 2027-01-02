@@ -2,9 +2,49 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
+// Fautes de frappe courantes : l'email n'arriverait jamais.
+const DOMAIN_TYPOS = {
+  "g.mail.com": "gmail.com",
+  "gmail.fr": "gmail.com",
+  "gmail.co": "gmail.com",
+  "gmail.con": "gmail.com",
+  "gmai.com": "gmail.com",
+  "gmal.com": "gmail.com",
+  "gmial.com": "gmail.com",
+  "gamil.com": "gmail.com",
+  "hotmal.com": "hotmail.com",
+  "hotmial.com": "hotmail.com",
+  "hotmail.con": "hotmail.com",
+  "yaho.fr": "yahoo.fr",
+  "yaho.com": "yahoo.com",
+  "iclou.com": "icloud.com",
+  "icloud.fr": "icloud.com",
+  "laposte.fr": "laposte.net",
+};
+
+function suggestEmail(email) {
+  const [name, domain] = email.trim().toLowerCase().split("@");
+  return DOMAIN_TYPOS[domain] ? `${name}@${DOMAIN_TYPOS[domain]}` : null;
+}
+
+function errorMessage(error) {
+  if (error.code === "user_already_exists" || error.code === "email_exists") {
+    return "Cette adresse a déjà un compte. Connectez-vous avec le lien ci-dessous.";
+  }
+  if (error.code === "email_address_invalid") {
+    return "Cette adresse email n'est pas valide. Vérifiez-la.";
+  }
+  if (error.code === "weak_password") {
+    return "Ce mot de passe est trop simple. Choisissez-en un plus long.";
+  }
+  return "L'inscription n'a pas fonctionné. Réessayez dans quelques minutes.";
+}
+
 export default function SignupClient() {
+  const router = useRouter();
   const supabase = createClient();
   const [fullName, setFullName] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -13,16 +53,25 @@ export default function SignupClient() {
   const [error, setError] = useState(null);
   const [done, setDone] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [suggestion, setSuggestion] = useState(null);
+  const [keptEmail, setKeptEmail] = useState(null);
 
   async function handleSubmit(e) {
     e.preventDefault();
-    setLoading(true);
     setError(null);
+
+    const corrected = suggestEmail(email);
+    if (corrected && keptEmail !== email) {
+      setSuggestion(corrected);
+      return;
+    }
+    setSuggestion(null);
+    setLoading(true);
 
     const baseUrl =
       process.env.NEXT_PUBLIC_SITE_URL || window.location.origin;
 
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email: email.trim().toLowerCase(),
       password,
       options: {
@@ -39,11 +88,21 @@ export default function SignupClient() {
       },
     });
 
-    setLoading(false);
     if (error) {
-      setError(error.message);
+      setLoading(false);
+      setError(errorMessage(error));
       return;
     }
+
+    // Une session existe dès l'inscription quand « Confirm email » est
+    // désactivé dans Supabase : l'élève commence tout de suite.
+    if (data.session) {
+      router.push("/dashboard");
+      router.refresh();
+      return;
+    }
+
+    setLoading(false);
     setDone(true);
   }
 
@@ -129,9 +188,41 @@ export default function SignupClient() {
           type="email"
           required
           value={email}
-          onChange={(e) => setEmail(e.target.value)}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setSuggestion(null);
+          }}
           className="w-full border-2 border-black/10 rounded-xl px-3 py-2 mb-4"
         />
+        {suggestion && (
+          <div role="alert" className="border-2 border-gold rounded-xl p-3 mb-4 text-base">
+            <p className="mb-2">
+              Vouliez-vous dire <strong className="break-all">{suggestion}</strong> ?
+            </p>
+            <div className="flex gap-4 font-semibold">
+              <button
+                type="button"
+                className="underline"
+                onClick={() => {
+                  setEmail(suggestion);
+                  setSuggestion(null);
+                }}
+              >
+                Oui, corriger
+              </button>
+              <button
+                type="button"
+                className="underline"
+                onClick={() => {
+                  setKeptEmail(email);
+                  setSuggestion(null);
+                }}
+              >
+                Non, garder la mienne
+              </button>
+            </div>
+          </div>
+        )}
 
         <label className="block text-base font-semibold mb-1">
           Mot de passe
@@ -145,7 +236,7 @@ export default function SignupClient() {
           className="w-full border-2 border-black/10 rounded-xl px-3 py-2 mb-4"
         />
 
-        {error && <p className="text-rust text-base mb-4">{error}</p>}
+        {error && <p role="alert" className="text-rust text-base mb-4">{error}</p>}
 
         <button
           type="submit"
